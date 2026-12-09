@@ -15,6 +15,8 @@
 #                  the release notes from CHANGELOG.md to the Telegram channel
 #                  through Pepebits/release-announce, as the other Open
 #                  Southeners repositories do.
+#   4. homebrew  - for stable tags only, ask open-southeners/homebrew-tap to
+#                  update its lambdary formula now instead of on its schedule.
 #
 # A release REQUIRES a `## [X.Y.Z]` section in CHANGELOG.md for the tagged
 # version, or the release job fails before anything is built or published —
@@ -192,6 +194,28 @@ jobs:
             dist/*.tar.gz \
             dist/checksums.txt \
             --clobber
+
+  # The tap's own updater bumps the formula's version and checksum in a pull request;
+  # it runs on a schedule, and this starts it at once. HOMEBREW_TAP_TOKEN: a
+  # fine-grained token for open-southeners/homebrew-tap with Contents read and write.
+  homebrew:
+    needs: binaries
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the tap to update lambdary
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN isn't set; the tap's scheduled update will pick up this release."
+            exit 0
+          fi
+          gh api repos/open-southeners/homebrew-tap/dispatches \
+            -f event_type=package-released \
+            -f 'client_payload[package]=lambdary'
 
   announce:
     needs: [release, binaries]
